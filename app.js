@@ -1,13 +1,73 @@
 document.addEventListener("DOMContentLoaded", () => {
-  // Interactive Before / After comparison sliders
+  // Interactive Before / After comparison sliders (RTL-safe physical left coordinates + mouse/touch/pointer drag)
   document.querySelectorAll(".ba-slider").forEach((slider) => {
     const range = slider.querySelector(".ba-range");
-    if (!range) return;
-    const sync = () => {
-      slider.style.setProperty("--pos", `${range.value}%`);
+    const setPos = (pct) => {
+      const clamped = Math.min(96, Math.max(4, pct));
+      slider.style.setProperty("--pos", `${clamped}%`);
+      if (range) range.value = String(Math.round(clamped));
     };
-    range.addEventListener("input", sync);
-    sync();
+
+    const updateFromClientX = (clientX) => {
+      const rect = slider.getBoundingClientRect();
+      if (!rect.width) return;
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      setPos(pct);
+    };
+
+    let dragging = false;
+    const startDrag = (clientX, e) => {
+      if (e && e.cancelable) e.preventDefault();
+      dragging = true;
+      updateFromClientX(clientX);
+    };
+
+    slider.addEventListener("pointerdown", (e) => {
+      startDrag(e.clientX, e);
+      try {
+        slider.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+    slider.addEventListener("mousedown", (e) => startDrag(e.clientX, e));
+    slider.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches[0]) startDrag(e.touches[0].clientX, e);
+      },
+      { passive: false }
+    );
+
+    window.addEventListener("pointermove", (e) => {
+      if (dragging) updateFromClientX(e.clientX);
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (dragging) updateFromClientX(e.clientX);
+    });
+    window.addEventListener(
+      "touchmove",
+      (e) => {
+        if (dragging && e.touches[0]) {
+          if (e.cancelable) e.preventDefault();
+          updateFromClientX(e.touches[0].clientX);
+        }
+      },
+      { passive: false }
+    );
+
+    const stopDrag = () => {
+      dragging = false;
+    };
+    window.addEventListener("pointerup", stopDrag);
+    window.addEventListener("pointercancel", stopDrag);
+    window.addEventListener("mouseup", stopDrag);
+    window.addEventListener("touchend", stopDrag);
+
+    if (range) {
+      range.addEventListener("input", () => setPos(Number(range.value)));
+      setPos(Number(range.value) || 50);
+    } else {
+      setPos(50);
+    }
   });
 
   // FAQ accordion
